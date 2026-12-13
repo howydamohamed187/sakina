@@ -17,10 +17,6 @@ class DhikrController extends ApiController
     {
         $customer = $this->customer($request);
 
-        if (! $customer instanceof Customer) {
-            return $customer;
-        }
-
         if ($request->filled('category') && ! $request->filled('category_id')) {
             $request->merge(['category_id' => $request->query('category')]);
         }
@@ -35,7 +31,7 @@ class DhikrController extends ApiController
 
         $paginator = Dhikr::query()
             ->active()
-            ->with(['favorites' => fn ($query) => $query->where('customer_id', $customer->id)])
+            ->with(['favorites' => fn ($query) => $query->where('customer_id', $customer?->id ?? 0)])
             ->withCount('favorites')
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('title', 'like', '%'.$search.'%')
@@ -47,7 +43,7 @@ class DhikrController extends ApiController
 
         return $this->paginatedWithMeta(
             [
-                'favorites' => CustomerFavorites::adhkar($customer),
+                'favorites' => $customer ? CustomerFavorites::adhkar($customer) : [],
                 'adhkar' => $paginator->getCollection()
                     ->map(fn (Dhikr $dhikr): array => (new DhikrResource($dhikr, $customer))->resolve())
                     ->all(),
@@ -60,10 +56,6 @@ class DhikrController extends ApiController
     public function show(Request $request, Dhikr $dhikr): JsonResponse
     {
         $customer = $this->customer($request);
-
-        if (! $customer instanceof Customer) {
-            return $customer;
-        }
 
         if (! $dhikr->isActive()) {
             return $this->error(__('api.not_found'), [], 404);
@@ -87,14 +79,10 @@ class DhikrController extends ApiController
         );
     }
 
-    private function customer(Request $request): Customer|JsonResponse
+    private function customer(Request $request): ?Customer
     {
         $user = $request->user();
 
-        if (! $user instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
-        }
-
-        return $user;
+        return $user instanceof Customer ? $user : null;
     }
 }

@@ -88,6 +88,6 @@ class DhikrTest extends TestCase
 
     public function test_guest_cannot_list_adhkar(): void
     {
-        $this->getJson('/api/v1/adhkar')->assertUnauthorized();
+        $this->getJson('/api/v1/adhkar')->assertOk();
     }
 }

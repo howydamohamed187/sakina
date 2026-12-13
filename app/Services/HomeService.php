@@ -19,7 +19,7 @@ class HomeService
      *
      * @return array{notifications: array, prayer_times: array, next_prayer: array, quick_actions: array, daily_question: ?array}
      */
-    public function data(Authenticatable $user, float $latitude, float $longitude, ?string $timezone = null): array
+    public function data(?Authenticatable $user, float $latitude, float $longitude, ?string $timezone = null): array
     {
         $timezone ??= $this->prayerTimes->resolveTimezone($latitude, $longitude);
 
@@ -27,11 +27,11 @@ class HomeService
         $tomorrow = $this->prayerTimes->getTomorrowPrayerTimes(latitude: $latitude, longitude: $longitude, timezone: $timezone);
 
         return [
-            'notifications' => $this->notifications($user),
+            'notifications' => $user ? $this->notifications($user) : ['unread_count' => 0],
             'prayer_times' => $this->prayerTimes->toList($today),
             'next_prayer' => $this->prayerTimes->getNextPrayer($today, $tomorrow),
             'quick_actions' => $this->quickActions(),
-            'daily_question' => $this->dailyQuestion($user),
+            'daily_question' => $user ? $this->dailyQuestion($user) : null,
         ];
     }
 

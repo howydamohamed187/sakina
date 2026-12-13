@@ -150,7 +150,7 @@ class AssistantController extends ApiController
         $user = $request->user();
 
         if (! $user instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
+            return $this->success([], __('api.assistant.conversations_ready'));
         }
 
         return $user;

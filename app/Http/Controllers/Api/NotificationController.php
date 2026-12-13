@@ -14,6 +14,10 @@ class NotificationController extends ApiController
 {
     public function index(Request $request): JsonResponse
     {
+        if (! $request->user()) {
+            return $this->success([], __('api.success'));
+        }
+
         $paginator = $request->user()
             ->notifications()
             ->latest()
@@ -27,6 +31,10 @@ class NotificationController extends ApiController
 
     public function markRead(Request $request, string $id): JsonResponse
     {
+        if (! $request->user()) {
+            return $this->error(__('api.not_found'), [], 404);
+        }
+
         $notification = $request->user()->notifications()->where('id', $id)->first();
 
         if (! $notification) {
@@ -43,7 +51,7 @@ class NotificationController extends ApiController
 
     public function markAllRead(Request $request): JsonResponse
     {
-        $request->user()->unreadNotifications->markAsRead();
+        $request->user()?->unreadNotifications->markAsRead();
 
         return $this->success(null, __('api.notifications_read'));
     }
@@ -56,7 +64,14 @@ class NotificationController extends ApiController
         $customer = $request->user();
 
         if (! $customer instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
+            return ApiResponse::json(200, __('api.notifications_list'), [], [], [
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => 10,
+                'total' => 0,
+                'unread_notifications_count' => 0,
+                'search_query' => null,
+            ]);
         }
 
         $query = $request->query('q', $request->query('search', ''));
@@ -99,7 +114,7 @@ class NotificationController extends ApiController
         $customer = $request->user();
 
         if (! $customer instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
+            return $this->success(['unread_notifications_count' => 0], __('api.notifications_read'));
         }
 
         $validated = $request->validate([
@@ -128,7 +143,7 @@ class NotificationController extends ApiController
         $customer = $request->user();
 
         if (! $customer instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
+            return $this->success(null, __('api.notifications_deleted'));
         }
 
         if ($id === null || $id === '') {
@@ -145,7 +160,7 @@ class NotificationController extends ApiController
         $customer = $request->user();
 
         if (! $customer instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
+            return $this->success(null, __('api.notifications_fcm_sent'));
         }
 
         $validated = $request->validate([

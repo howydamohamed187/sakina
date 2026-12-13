@@ -15,10 +15,6 @@ class HadithController extends ApiController
     {
         $customer = $this->customer($request);
 
-        if (! $customer instanceof Customer) {
-            return $customer;
-        }
-
         $search = $request->query('q', $request->query('search', ''));
         $search = is_string($search) ? mb_substr(trim($search), 0, 100) : '';
 
@@ -34,7 +30,7 @@ class HadithController extends ApiController
 
         return $this->paginatedWithMeta(
             [
-                'favorites' => CustomerFavorites::hadiths($customer),
+                'favorites' => $customer ? CustomerFavorites::hadiths($customer) : [],
                 'hadiths' => $paginator->getCollection()
                     ->map(fn (Hadith $hadith): array => (new HadithResource($hadith, $customer))->resolve())
                     ->all(),
@@ -48,10 +44,6 @@ class HadithController extends ApiController
     {
         $customer = $this->customer($request);
 
-        if (! $customer instanceof Customer) {
-            return $customer;
-        }
-
         if (! $hadith->isActive()) {
             return $this->error(__('api.not_found'), [], 404);
         }
@@ -64,14 +56,10 @@ class HadithController extends ApiController
         );
     }
 
-    private function customer(Request $request): Customer|JsonResponse
+    private function customer(Request $request): ?Customer
     {
         $user = $request->user();
 
-        if (! $user instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
-        }
-
-        return $user;
+        return $user instanceof Customer ? $user : null;
     }
 }

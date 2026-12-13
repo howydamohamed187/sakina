@@ -88,6 +88,6 @@ class DuaTest extends TestCase
 
     public function test_guest_cannot_list_duas(): void
     {
-        $this->getJson('/api/v1/duas')->assertUnauthorized();
+        $this->getJson('/api/v1/duas')->assertOk();
     }
 }

@@ -131,7 +131,7 @@ class OccasionReminderController extends ApiController
         $user = $request->user();
 
         if (! $user instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
+            return $this->success([], __('api.occasion_reminders.list_ready'));
         }
 
         return $user;

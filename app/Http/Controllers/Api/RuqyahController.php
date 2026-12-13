@@ -18,10 +18,6 @@ class RuqyahController extends ApiController
 {
     public function index(Request $request): JsonResponse
     {
-        if (! $request->user() instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
-        }
-
         $steps = RuqyahStep::query()
             ->active()
             ->ordered()

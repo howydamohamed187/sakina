@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\ApiResponse;
+use App\Http\Middleware\OptionalSanctum;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ThrottleAttempts;
 use App\Models\QuranAyah;
@@ -32,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'throttle.attempts' => ThrottleAttempts::class,
+            'optional.sanctum' => OptionalSanctum::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

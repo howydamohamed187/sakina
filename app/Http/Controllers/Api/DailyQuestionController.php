@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Resources\DailyQuestionResource;
 use App\Models\Customer;
+use App\Models\DailyQuestion;
+use App\Models\DailyQuestionAnswer;
 use App\Services\DailyQuestionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +19,7 @@ class DailyQuestionController extends ApiController
         $customer = $this->customer($request);
 
         if (! $customer instanceof Customer) {
-            return $customer;
+            return $this->guestQuestion();
         }
 
         return $this->success(
@@ -31,7 +33,7 @@ class DailyQuestionController extends ApiController
         $customer = $this->customer($request);
 
         if (! $customer instanceof Customer) {
-            return $customer;
+            return $this->guestAnswer($request);
         }
 
         $data = $request->validate([
@@ -58,6 +60,46 @@ class DailyQuestionController extends ApiController
             $payload['answer'],
             $this->questions->statsFor($customer),
         ))->resolve();
+    }
+
+    private function guestQuestion(?DailyQuestionAnswer $answer = null): JsonResponse
+    {
+        $question = DailyQuestion::query()->active()->with('options')->orderBy('id')->first();
+
+        if (! $question) {
+            return $this->error(__('api.daily_question_unavailable'), [], 422);
+        }
+
+        return $this->success(
+            (new DailyQuestionResource($question, null, $answer, []))->resolve(),
+            $answer
+                ? __($answer->is_correct ? 'api.daily_question_correct' : 'api.daily_question_wrong')
+                : __('api.daily_question_ready')
+        );
+    }
+
+    private function guestAnswer(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'option_id' => ['required', 'integer'],
+        ]);
+
+        $question = DailyQuestion::query()->active()->with('options')->orderBy('id')->first();
+        $option = $question?->options->firstWhere('id', (int) $data['option_id']);
+
+        if (! $question || ! $option) {
+            return $this->error(__('api.daily_question_invalid_option'), ['option_id' => __('api.daily_question_invalid_option')], 422);
+        }
+
+        $answer = new DailyQuestionAnswer([
+            'daily_question_option_id' => $option->id,
+            'is_correct' => $option->is_correct,
+        ]);
+
+        return $this->success(
+            (new DailyQuestionResource($question, null, $answer, []))->resolve(),
+            __($answer->is_correct ? 'api.daily_question_correct' : 'api.daily_question_wrong')
+        );
     }
 
     private function customer(Request $request): Customer|JsonResponse

@@ -17,10 +17,6 @@ class DuaController extends ApiController
     {
         $customer = $this->customer($request);
 
-        if (! $customer instanceof Customer) {
-            return $customer;
-        }
-
         if ($request->boolean('simple')) {
             return $this->success(
                 Dua::query()
@@ -48,7 +44,7 @@ class DuaController extends ApiController
 
         $paginator = Dua::query()
             ->active()
-            ->with(['favorites' => fn ($query) => $query->where('customer_id', $customer->id)])
+            ->with(['favorites' => fn ($query) => $query->where('customer_id', $customer?->id ?? 0)])
             ->withCount('favorites')
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('title', 'like', '%'.$search.'%')
@@ -61,7 +57,7 @@ class DuaController extends ApiController
 
         return $this->paginatedWithMeta(
             [
-                'favorites' => CustomerFavorites::duas($customer),
+                'favorites' => $customer ? CustomerFavorites::duas($customer) : [],
                 'duas' => $paginator->getCollection()
                     ->map(fn (Dua $dua): array => (new DuaResource($dua, $customer))->resolve())
                     ->all(),
@@ -74,10 +70,6 @@ class DuaController extends ApiController
     public function show(Request $request, Dua $dua): JsonResponse
     {
         $customer = $this->customer($request);
-
-        if (! $customer instanceof Customer) {
-            return $customer;
-        }
 
         if (! $dua->isActive()) {
             return $this->error(__('api.not_found'), [], 404);
@@ -101,14 +93,10 @@ class DuaController extends ApiController
         );
     }
 
-    private function customer(Request $request): Customer|JsonResponse
+    private function customer(Request $request): ?Customer
     {
         $user = $request->user();
 
-        if (! $user instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
-        }
-
-        return $user;
+        return $user instanceof Customer ? $user : null;
     }
 }

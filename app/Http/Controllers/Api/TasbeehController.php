@@ -43,10 +43,6 @@ class TasbeehController extends ApiController
     {
         $customer = $request->user();
 
-        if (! $customer instanceof Customer) {
-            return $this->error(__('api.not_found'), [], 403);
-        }
-
         if (! $dhikr->isAvailableForTasbeeh()) {
             return $this->error(__('api.not_found'), [], 404);
         }
@@ -55,6 +51,12 @@ class TasbeehController extends ApiController
             'current_count' => ['required', 'integer', 'min:0', 'max:'.$dhikr->target_count],
             'total_count' => ['required', 'integer', 'gte:current_count', 'max:100000000'],
         ]);
+
+        if (! $customer instanceof Customer) {
+            $dhikr->load(['progress' => $this->scopeToCustomer($request)]);
+
+            return $this->success((new TasbeehResource($dhikr))->resolve(), __('api.tasbeeh_progress_saved'));
+        }
 
         $progress = $this->progress->sync($customer, $dhikr, (int) $data['current_count'], (int) $data['total_count']);
 

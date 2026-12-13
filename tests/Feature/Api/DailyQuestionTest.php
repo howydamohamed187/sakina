@@ -153,6 +153,8 @@ class DailyQuestionTest extends TestCase
 
     public function test_guest_cannot_fetch_daily_question(): void
     {
-        $this->getJson('/api/v1/daily-question')->assertUnauthorized();
+        DailyQuestion::factory()->withOptions()->create();
+
+        $this->getJson('/api/v1/daily-question')->assertOk();
     }
 }

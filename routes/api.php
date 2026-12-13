@@ -100,6 +100,18 @@ Route::prefix('v1')->group(function () {
         Route::post('location', [CustomerProfileController::class, 'updateLocation']);
         Route::put('location', [CustomerProfileController::class, 'updateLocation']);
 
+        Route::post('favorites/toggle', [FavoriteController::class, 'toggle'])->middleware('throttle:60,1');
+
+        Route::put('settings', [SettingsController::class, 'update']);
+
+        Route::prefix('zakat')->middleware('throttle:60,1')->group(function () {
+            Route::get('nisab', [ZakatController::class, 'nisab']);
+            Route::post('calculate', [ZakatController::class, 'calculate']);
+            Route::get('payment-suggestions', [ContactChannelController::class, 'index']);
+        });
+    });
+
+    Route::middleware('optional.sanctum')->group(function () {
         Route::get('home', [HomeController::class, 'index']);
 
         Route::get('daily-question', [DailyQuestionController::class, 'show']);
@@ -110,8 +122,6 @@ Route::prefix('v1')->group(function () {
             Route::post('today/answer', [DailyQuizController::class, 'answer'])->middleware('throttle:30,1');
             Route::get('statistics', [DailyQuizController::class, 'statistics']);
         });
-
-        Route::post('favorites/toggle', [FavoriteController::class, 'toggle'])->middleware('throttle:60,1');
 
         Route::get('hadiths', [HadithController::class, 'index']);
         Route::get('hadiths/{hadith}', [HadithController::class, 'show']);
@@ -176,17 +186,9 @@ Route::prefix('v1')->group(function () {
         Route::post('users/notifications/read', [NotificationController::class, 'markAsRead']);
         Route::delete('users/notifications/{id?}', [NotificationController::class, 'destroy']);
         Route::post('users/notifications/fcm', [NotificationController::class, 'fcm'])->middleware('throttle:10,1');
-
-        Route::put('settings', [SettingsController::class, 'update']);
     });
 
     Route::get('settings', [SettingsController::class, 'show']);
 
     Route::get('contact-channels', [ContactChannelController::class, 'index']);
-
-    Route::prefix('zakat')->middleware('throttle:60,1')->group(function () {
-        Route::get('nisab', [ZakatController::class, 'nisab']);
-        Route::post('calculate', [ZakatController::class, 'calculate']);
-        Route::get('payment-suggestions', [ContactChannelController::class, 'index']);
-    });
 });
