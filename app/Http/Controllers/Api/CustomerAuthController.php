@@ -45,11 +45,10 @@ class CustomerAuthController extends ApiController
             'latitude' => $data['latitude'],
             'longitude' => $data['longitude'],
             'locale' => app()->getLocale(),
-            'status' => 'pending',
+            'status' => 'active',
+            'email_verified_at' => now(),
             'sort_order' => (int) Customer::query()->max('sort_order') + 1,
         ]);
-
-        $this->sendOtp($customer);
 
         return $this->success(
             $this->tokenPayload($customer),
@@ -75,80 +74,14 @@ class CustomerAuthController extends ApiController
             return $this->error(__('api.account_inactive'), [], 403);
         }
 
-        if (! $customer->isActive() || $customer->needsActivation()) {
-            $this->sendOtp($customer);
-
-            return $this->error(__('api.account_needs_activation'), [], 400, [
-                'need_activation' => 1,
-            ]);
+        if ($customer->status === 'pending' || $customer->email_verified_at === null) {
+            $customer->forceFill([
+                'status' => 'active',
+                'email_verified_at' => $customer->email_verified_at ?? now(),
+            ])->save();
         }
 
         return $this->success($this->tokenPayload($customer), __('api.login_success'));
-    }
-
-    public function verifyOtp(Request $request): JsonResponse
-    {
-        [$customer, $code] = $this->validateVerificationRequest($request);
-
-        if ($customer instanceof JsonResponse) {
-            return $customer;
-        }
-
-        if (! $this->otp->check($customer, $code)) {
-            return $this->error(__('api.otp_invalid'), [], 422);
-        }
-
-        return $this->success([
-            'email' => $customer->email,
-            'valid' => 1,
-            'need_activation' => $customer->needsActivation() ? 1 : 0,
-        ], __('api.otp_valid'));
-    }
-
-    public function verifyAccount(Request $request): JsonResponse
-    {
-        [$customer, $code] = $this->validateVerificationRequest($request);
-
-        if ($customer instanceof JsonResponse) {
-            return $customer;
-        }
-
-        if (! $this->otp->verify($customer, $code)) {
-            return $this->error(__('api.otp_invalid'), [], 422);
-        }
-
-        $customer->forceFill([
-            'email_verified_at' => $customer->email_verified_at ?? now(),
-            'status' => 'active',
-            'locale' => app()->getLocale(),
-        ])->save();
-
-        return $this->success($this->tokenPayload($customer), __('api.account_activated'));
-    }
-
-    public function resendCode(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'email' => ['required', 'email'],
-        ]);
-
-        $customer = $this->findCustomerAccount($data['email']);
-
-        if (! $customer) {
-            return $this->error(__('api.login_failed'), [], 401);
-        }
-
-        if ($customer->isSuspended()) {
-            return $this->error(__('api.account_inactive'), [], 403);
-        }
-
-        $payload = $this->sendOtp($customer);
-
-        if ($customer->needsActivation()) {
-            $payload['need_activation'] = 1;
-        }
-
-        return $this->success($payload, __('api.otp_resent'));
     }
 
     public function forgotPassword(Request $request): JsonResponse
@@ -220,29 +153,6 @@ class CustomerAuthController extends ApiController
         $request->user()?->currentAccessToken()?->delete();
 
         return $this->success(null, __('api.logout_success'));
-    }
-
-    /**
-     * @return array{0: Customer|JsonResponse, 1: string}
-     */
-    private function validateVerificationRequest(Request $request): array
-    {
-        $data = $request->validate([
-            'email' => ['required', 'email'],
-            'code' => ['required', 'digits:4'],
-        ]);
-
-        $customer = $this->findCustomerAccount($data['email']);
-
-        if (! $customer) {
-            return [$this->error(__('api.otp_invalid'), [], 422), ''];
-        }
-
-        if ($customer->isSuspended()) {
-            return [$this->error(__('api.account_inactive'), [], 403), ''];
-        }
-
-        return [$customer, (string) $data['code']];
     }
 
     private function findCustomerAccount(?string $email): ?Customer

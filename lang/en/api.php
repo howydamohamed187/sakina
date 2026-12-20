@@ -28,7 +28,7 @@ return [
     'not_found' => 'The item was not found.',
     'unauthenticated' => 'Unauthenticated.',
     'http_error' => 'An error occurred while processing the request.',
-    'register_success' => 'Account created. A verification code was sent to your email. Enter the code in the activation step to complete registration.',
+    'register_success' => 'Account created successfully.',
     'account_needs_activation' => 'Your account needs activation. A verification code was sent to your email.',
     'otp_sent' => 'A verification code was sent to your email.',
     'otp_resent' => 'The verification code was resent.',

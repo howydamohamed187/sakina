@@ -51,12 +51,6 @@ Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
         Route::post('login', [CustomerAuthController::class, 'login'])
             ->middleware('throttle.attempts:otp-send');
-        Route::post('verify-otp', [CustomerAuthController::class, 'verifyOtp'])
-            ->middleware('throttle.attempts:otp-verify');
-        Route::post('verify-code', [CustomerAuthController::class, 'verifyAccount'])
-            ->middleware('throttle.attempts:otp-verify');
-        Route::post('resend-code', [CustomerAuthController::class, 'resendCode'])
-            ->middleware('throttle.attempts:otp-send');
         Route::post('register', [CustomerAuthController::class, 'register'])
             ->middleware('throttle.attempts:otp-verify');
         Route::post('forgot-password', [CustomerAuthController::class, 'forgotPassword'])

@@ -134,11 +134,6 @@ class Customer extends Authenticatable implements HasLocalePreference
         return $this->status === 'active';
     }
 
-    public function needsActivation(): bool
-    {
-        return $this->email_verified_at === null || $this->status === 'pending';
-    }
-
     public function isSuspended(): bool
     {
         return $this->status === 'suspended';

@@ -6,8 +6,6 @@ use App\Filament\Admin\Resources\CustomerResource\Pages\CreateCustomer;
 use App\Filament\Admin\Resources\CustomerResource\Pages\ListCustomers;
 use App\Models\Customer;
 use App\Models\User;
-use App\Models\VerificationCode;
-use App\Services\OtpService;
 use App\Settings\DeveloperSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -34,33 +32,40 @@ class CustomerAuthTest extends TestCase
             ])
             ->assertCreated()
             ->assertJsonPath('status', 201)
-            ->assertJsonPath('message', 'تم إنشاء الحساب. تم إرسال رمز التحقق إلى بريدك الإلكتروني. أدخل الرمز في خطوة التفعيل لإكمال التسجيل.')
+            ->assertJsonPath('message', 'تم إنشاء الحساب بنجاح.')
             ->assertJsonPath('data.email', 'customer@sakina.test')
             ->assertJsonPath('data.name', 'محمد أحمد علي')
             ->assertJsonPath('data.location', 'القاهرة')
             ->assertJsonPath('data.latitude', 30.0444)
             ->assertJsonPath('data.longitude', 31.2357)
-            ->assertJsonPath('data.status', 'pending')
-            ->assertJsonPath('data.email_verified', 0)
-            ->assertJsonPath('data.need_activation', 1)
+            ->assertJsonPath('data.status', 'active')
+            ->assertJsonPath('data.email_verified', 1)
+            ->assertJsonPath('data.need_activation', 0)
             ->assertJsonPath('data.token_type', 'Bearer')
             ->assertJsonMissingPath('data.password')
             ->assertJsonMissingPath('data.customer');
 
-        $this->assertNotEmpty($response->json('data.token'));
+        $token = $response->json('data.token');
+        $this->assertNotEmpty($token);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.email', 'customer@sakina.test')
+            ->assertJsonPath('data.status', 'active')
+            ->assertJsonPath('data.need_activation', 0);
 
         $this->assertDatabaseHas('customers', [
             'email' => 'customer@sakina.test',
             'location' => 'القاهرة',
             'latitude' => 30.0444,
             'longitude' => 31.2357,
+            'status' => 'active',
         ]);
 
-        $this->assertNotNull(
-            app(OtpService::class)->peek('customer@sakina.test')
-        );
+        Notification::assertNothingSent();
 
-        $this->assertDatabaseHas('verification_codes', [
+        $this->assertDatabaseMissing('verification_codes', [
             'customer_id' => Customer::query()->where('email', 'customer@sakina.test')->value('id'),
         ]);
     }
@@ -80,79 +85,21 @@ class CustomerAuthTest extends TestCase
             ->assertJsonPath('errors.password', 'حقل كلمة المرور مطلوب.');
     }
 
-    public function test_register_stores_static_code_when_random_otp_is_disabled(): void
+    public function test_verification_endpoints_are_removed(): void
     {
-        Notification::fake();
-
-        $developer = app(DeveloperSettings::class);
-        $developer->otp_code_is_random = false;
-        $developer->save();
-
-        $this->postJson('/api/v1/auth/register', [
-            'name' => 'احمد جمال بدير',
-            'email' => 'Lucius_Yost39@yahoo.com',
-            'password' => 'secret123',
-            'location' => 'الغربيه المحله الكبري',
-            'latitude' => 30.9696,
-            'longitude' => 31.1669,
-        ])
-            ->assertCreated()
-            ->assertJsonPath('data.need_activation', 1);
-
-        $customer = Customer::query()->where('email', 'Lucius_Yost39@yahoo.com')->first();
-
-        $this->assertDatabaseHas('verification_codes', [
-            'customer_id' => $customer->id,
-            'code' => '1234',
-        ]);
-
         $this->postJson('/api/v1/auth/verify-otp', [
-            'email' => $customer->email,
+            'email' => 'customer@sakina.test',
             'code' => 1234,
-        ])
-            ->assertOk()
-            ->assertJsonPath('data.valid', 1)
-            ->assertJsonPath('data.need_activation', 1);
-
-        $this->assertSame('pending', $customer->fresh()->status);
+        ])->assertNotFound();
 
         $this->postJson('/api/v1/auth/verify-code', [
-            'email' => $customer->email,
+            'email' => 'customer@sakina.test',
             'code' => 1234,
-        ])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'active')
-            ->assertJsonPath('data.email_verified', 1)
-            ->assertJsonPath('data.need_activation', 0);
+        ])->assertNotFound();
 
-        $this->assertNotNull(
-            VerificationCode::query()->where('customer_id', $customer->id)->whereNotNull('used_at')->first()
-        );
-    }
-
-    public function test_register_stores_random_four_digit_code_when_enabled(): void
-    {
-        Notification::fake();
-
-        $developer = app(DeveloperSettings::class);
-        $developer->otp_code_is_random = true;
-        $developer->save();
-
-        $this->postJson('/api/v1/auth/register', [
-            'name' => 'محمد أحمد علي',
-            'email' => 'random-otp@sakina.test',
-            'password' => 'secret123',
-            'location' => 'القاهرة',
-            'latitude' => 30.0444,
-            'longitude' => 31.2357,
-        ])->assertCreated();
-
-        $code = app(OtpService::class)->peek('random-otp@sakina.test');
-
-        $this->assertMatchesRegularExpression('/^\d{4}$/', (string) $code);
-        $this->assertDatabaseHas('verification_codes', [
-            'code' => $code,
-        ]);
+        $this->postJson('/api/v1/auth/resend-code', [
+            'email' => 'customer@sakina.test',
+        ])->assertNotFound();
     }
 
     public function test_suspended_customer_cannot_login(): void
@@ -247,100 +194,53 @@ class CustomerAuthTest extends TestCase
         $this->assertNotEmpty($login->json('data.token'));
     }
 
-    public function test_unverified_customer_cannot_login_until_activated(): void
+    public function test_previously_unverified_customer_can_login_directly(): void
     {
         Notification::fake();
 
-        $this->withHeader('X-Locale', 'ar')
-            ->postJson('/api/v1/auth/register', [
-                'name' => 'محمد أحمد علي',
-                'email' => 'activate@sakina.test',
-                'password' => 'secret123',
-                'location' => 'القاهرة',
-                'latitude' => 30.0444,
-                'longitude' => 31.2357,
-            ])
-            ->assertCreated()
-            ->assertJsonPath('data.need_activation', 1);
+        $customer = Customer::factory()->unverified()->create([
+            'email' => 'activate@sakina.test',
+            'password' => 'secret123',
+        ]);
 
-        $this->withHeader('X-Locale', 'ar')
+        $login = $this->withHeader('X-Locale', 'ar')
             ->postJson('/api/v1/auth/login', [
                 'email' => 'activate@sakina.test',
                 'password' => 'secret123',
             ])
-            ->assertStatus(400)
-            ->assertJsonPath('status', 400)
-            ->assertJsonPath('message', 'حسابك يحتاج إلى التفعيل. تم إرسال رمز التحقق إلى بريدك الإلكتروني.')
-            ->assertJsonPath('data.need_activation', 1);
-
-        $code = app(OtpService::class)->peek('activate@sakina.test');
-
-        $this->postJson('/api/v1/auth/verify-code', [
-            'email' => 'activate@sakina.test',
-            'code' => $code,
-        ])
             ->assertOk()
+            ->assertJsonPath('data.email', 'activate@sakina.test')
             ->assertJsonPath('data.email_verified', 1)
             ->assertJsonPath('data.status', 'active')
-            ->assertJsonPath('data.need_activation', 0);
+            ->assertJsonPath('data.need_activation', 0)
+            ->assertJsonPath('data.token_type', 'Bearer');
 
-        $this->postJson('/api/v1/auth/login', [
-            'email' => 'activate@sakina.test',
-            'password' => 'secret123',
-        ])
-            ->assertOk()
-            ->assertJsonPath('data.need_activation', 0);
+        $this->assertNotEmpty($login->json('data.token'));
+
+        $customer->refresh();
+        $this->assertSame('active', $customer->status);
+        $this->assertNotNull($customer->email_verified_at);
+
+        Notification::assertNothingSent();
+        $this->assertDatabaseMissing('verification_codes', [
+            'customer_id' => $customer->id,
+        ]);
     }
 
-    public function test_customer_can_resend_code(): void
+    public function test_login_rejects_invalid_password(): void
     {
-        Notification::fake();
-
         $customer = Customer::factory()->create([
-            'email' => 'resend@sakina.test',
+            'email' => 'wrongpass@sakina.test',
+            'password' => 'secret123',
         ]);
 
-        $this->postJson('/api/v1/auth/resend-code', [
-            'email' => $customer->email,
-        ])
-            ->assertOk()
-            ->assertJsonPath('data.email', $customer->email);
-    }
-
-    public function test_verification_code_must_be_four_digits(): void
-    {
         $this->withHeader('X-Locale', 'ar')
-            ->postJson('/api/v1/auth/verify-code', [
-                'email' => 'badotp@sakina.test',
-                'code' => 'abcd',
+            ->postJson('/api/v1/auth/login', [
+                'email' => $customer->email,
+                'password' => 'incorrect',
             ])
-            ->assertStatus(422)
-            ->assertJsonPath('errors.code', 'حقل رمز التحقق يجب أن يكون 4 أرقام.');
-
-        $this->withHeader('X-Locale', 'ar')
-            ->postJson('/api/v1/auth/verify-otp', [
-                'email' => 'badotp@sakina.test',
-                'code' => '12345',
-            ])
-            ->assertStatus(422)
-            ->assertJsonPath('errors.code', 'حقل رمز التحقق يجب أن يكون 4 أرقام.');
-    }
-
-    public function test_invalid_otp_is_rejected(): void
-    {
-        Customer::factory()->create([
-            'email' => 'badotp@sakina.test',
-        ]);
-
-        $this->withHeader('X-Locale', 'en')
-            ->postJson('/api/v1/auth/verify-code', [
-                'email' => 'badotp@sakina.test',
-                'code' => 1111,
-            ])
-            ->assertStatus(422)
-            ->assertJsonPath('status', 422)
-            ->assertJsonPath('message', 'The verification code is invalid or expired.')
-            ->assertJsonPath('data', []);
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'بيانات الدخول غير صحيحة.');
     }
 
     public function test_customer_can_logout(): void
