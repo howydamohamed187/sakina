@@ -97,12 +97,6 @@ Route::prefix('v1')->group(function () {
         Route::post('favorites/toggle', [FavoriteController::class, 'toggle'])->middleware('throttle:60,1');
 
         Route::put('settings', [SettingsController::class, 'update']);
-
-        Route::prefix('zakat')->middleware('throttle:60,1')->group(function () {
-            Route::get('nisab', [ZakatController::class, 'nisab']);
-            Route::post('calculate', [ZakatController::class, 'calculate']);
-            Route::get('payment-suggestions', [ContactChannelController::class, 'index']);
-        });
     });
 
     Route::middleware('optional.sanctum')->group(function () {
@@ -185,4 +179,10 @@ Route::prefix('v1')->group(function () {
     Route::get('settings', [SettingsController::class, 'show']);
 
     Route::get('contact-channels', [ContactChannelController::class, 'index']);
+
+    Route::prefix('zakat')->middleware('throttle:60,1')->group(function () {
+        Route::get('nisab', [ZakatController::class, 'nisab']);
+        Route::post('calculate', [ZakatController::class, 'calculate']);
+        Route::get('payment-suggestions', [ContactChannelController::class, 'index']);
+    });
 });
