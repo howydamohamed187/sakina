@@ -26,7 +26,7 @@ return [
     'user_restored' => 'User restored successfully.',
     'user_force_deleted' => 'User permanently deleted.',
     'not_found' => 'The item was not found.',
-    'unauthenticated' => 'Unauthenticated.',
+    'unauthenticated' => 'Please log in to continue.',
     'http_error' => 'An error occurred while processing the request.',
     'register_success' => 'Account created successfully.',
     'account_needs_activation' => 'Your account needs activation. A verification code was sent to your email.',
